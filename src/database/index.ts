@@ -4,7 +4,8 @@ import { Invoices, Customers } from '@/database/schema';
 
 const pool = new Pool({
     connectionString: process.env.DATABASE_URL,
-    ssl: { rejectUnauthorized: false },
+    // Keep SSL enabled for hosted databases; Compose explicitly disables it locally.
+    ssl: process.env.DATABASE_SSL === "false" ? false : { rejectUnauthorized: false },
     max: 15
 });
 
