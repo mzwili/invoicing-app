@@ -99,39 +99,93 @@ export async function deleteInvoiceAction(formData: FormData){
     redirect('/dashboard')
 };
 
-export async function createPayment(formData: FormData){
-    const headersList = await headers();
-    const origin =  headersList.get('origin');
-    const id = parseInt(formData.get('id') as string);
 
+export async function createPayment(formData: FormData) {
+    const headersList = await headers();
+
+    const origin =
+        headersList.get("origin") ||
+        process.env.APP_URL;
+
+    if (!origin) {
+    throw new Error("APP_URL is missing");
+    }
+
+    const id = Number(formData.get("id"));
+
+    // Validate invoice ID
+    if (!Number.isInteger(id) || id <= 0) {
+        throw new Error("Invalid invoice ID");
+    }
+
+    // Validate Stripe configuration
+    const stripeSecret = process.env.STRIPE_API_SECRET;
+
+    if (!stripeSecret) {
+        throw new Error("STRIPE_API_SECRET is missing");
+    }
+
+    if (!origin) {
+        throw new Error("Application URL is not configured");
+    }
+
+    const stripe = new Stripe(stripeSecret);
+
+    // Retrieve invoice
     const [result] = await db.select({
         status: Invoices.status,
         amount: Invoices.amount,
+        description: Invoices.description,
     })
     .from(Invoices)
     .where(eq(Invoices.id, id))
-    .limit(1)
-    
+    .limit(1);
+
+    if (!result) {
+        throw new Error("Invoice not found");
+    }
+
+    if (result.status !== "open") {
+        throw new Error("This invoice is not available for payment");
+    }
+
+    // Your database stores amounts in Rand.
+    // Stripe expects amounts in cents.
+    const amountInCents = Math.round(
+        Number(result.amount) * 100
+    );
+
+    if (!Number.isSafeInteger(amountInCents) || amountInCents <= 0) {
+        throw new Error("Invalid invoice amount");
+    }
+
+    // Create Stripe Checkout Session
     const session = await stripe.checkout.sessions.create({
-        
         line_items: [
-          {
-            price_data:{
-                currency: 'zar',
-                product: 'prod_S7zzGj9bWubnqn',
-                unit_amount: result.amount,
+            {
+                price_data: {
+                    currency: "zar",
+                    product_data: {
+                        name: `Invoice #${id}`,
+                        description: result.description,
+                    },
+                    unit_amount: amountInCents,
+                },
+                quantity: 1,
             },
-            quantity: 1,
-          },
         ],
-        mode: 'payment',
-        success_url: `${origin}/invoices/${id}/payment?status=success&session_id={CHECKOUT_SESSION_ID}`,
-        cancel_url: `${origin}/invoices/${id}/payment?status=canceled&session_id={CHECKOUT_SESSION_ID}`,
+        mode: "payment",
+
+        success_url:
+            `${origin}/invoices/${id}/payment?status=success&session_id={CHECKOUT_SESSION_ID}`,
+
+        cancel_url:
+            `${origin}/invoices/${id}/payment?status=canceled`,
     });
 
-    if(!session.url){
-        throw new Error('Invalid Session');
-    };
+    if (!session.url) {
+        throw new Error("Stripe Checkout URL was not generated");
+    }
 
     redirect(session.url);
-};
+}
