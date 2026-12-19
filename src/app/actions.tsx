@@ -11,7 +11,7 @@ import { headers } from "next/headers";
 import { Resend } from 'resend';
 import {  InvoiceCreatedEmail } from '@/emails/invoice-created';
 
-const stripe = new Stripe(String(process.env.STRIPE_API_SECRET));
+const stripe = new Stripe(String(process.env.SECRET_STRIPE));
 const resend = new Resend(process.env.RESEND_API_KEY);
 
 export async function createActions(formData: FormData){
@@ -119,10 +119,10 @@ export async function createPayment(formData: FormData) {
     }
 
     // Validate Stripe configuration
-    const stripeSecret = process.env.STRIPE_API_SECRET;
+    const stripeSecret = process.env.SECRET_STRIPE;
 
     if (!stripeSecret) {
-        throw new Error("STRIPE_API_SECRET is missing");
+        throw new Error("SECRET_STRIPE is missing");
     }
 
     if (!origin) {
